@@ -3,9 +3,18 @@
 Unealtă de screenshot pentru Windows, în stilul Lightshot:
 
 1. apeși **PrtSc**;
-2. tragi un dreptunghi cu mouse-ul (Esc sau click dreapta = anulezi);
-3. poza se salvează în `D:\Claude-Projects\claude-screenshots\`;
-4. calea fișierului ajunge în clipboard, iar cu Ctrl+V o lipești în Claude Code, care atașează imaginea.
+2. tragi un dreptunghi cu mouse-ul; îl poți ajusta trăgând de colțuri și margini sau îl muți trăgând din interior (deasupra vezi mărimea, de exemplu „812 × 430”);
+3. alegi un buton din bara de sub selecție:
+
+| Buton | Tastă | Ce face |
+|---|---|---|
+| 🔗 Copiază calea | Enter | salvează în `D:\Claude-Projects\claude-screenshots\` și copiază calea (Ctrl+V în Claude Code atașează poza) |
+| 🖼 Copiază imaginea | Ctrl+C | salvează și copiază imaginea (Ctrl+V în WhatsApp, Word etc.) |
+| 💾 Salvează ca… | Ctrl+S | alegi tu unde se salvează; calea ajunge în clipboard |
+| 📌 Pin | - | poza rămâne lipită pe ecran (o muți trăgând de ea; dublu-click sau Esc o închide; click dreapta = meniu) |
+| ✕ Anulează | Esc / click dreapta | iese fără să salveze |
+
+Iconița se desenează cu `make-icon.ps1`, din harta de pixeli din script.
 
 Stă lângă ceas (tray). Meniul are: „Fă un screenshot”, „Deschide folderul” și „Ieșire”.
 

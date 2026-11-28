@@ -3,23 +3,23 @@
 Add-Type -AssemblyName System.Drawing
 $map = @(
   '................'
-  '................'
-  '................'
-  '..OOOOOOOO......'
-  '..OOOOOOOO...WG.'
-  '..OKOOOOKO.GGGGG'
-  '..OKOOOOKO.GLLLG'
-  'OOOOOOOOOOOGLKLG'
-  'OOOOOOOOOOOGLLLG'
-  '..OOOOOOOO.GGGGG'
-  '..OOOOOOOO......'
-  '..O.O..O.O......'
-  '..O.O..O.O......'
-  '................'
-  '................'
+  '..OOOOOOOOOOOO..'
+  '..OOOOOOOOOOOO..'
+  '..OOKKOOOOKKOO..'
+  '..OOKKOOOOKKOO..'
+  '..OOOOOOOOOOOO..'
+  'OOOGGGGGGGRRGOOO'
+  'OOOGGGSSSSGGGOOO'
+  '..OGGGSKKSGGGO..'
+  '..OGGGSKKSGGGO..'
+  '..OGGGSSSSGGGO..'
+  '..OGGGGGGGGGGO..'
+  '..OOOOOOOOOOOO..'
+  '...O.O....O.O...'
+  '...O.O....O.O...'
   '................'
 )
-$colors = @{ O = '#D97757'; K = '#1A1A1A'; G = '#3A3A3A'; L = '#8FD3FF'; W = '#FFFFFF' }
+$colors = @{ O = '#D97757'; K = '#1A1A1A'; G = '#3A3A3A'; S = '#8C8C8C'; R = '#E53935' }
 
 $sizes = 16, 32, 48, 256
 $pngs = foreach ($s in $sizes) {

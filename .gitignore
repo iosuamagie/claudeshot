@@ -1,0 +1,14 @@
+*.exe
+*.pdb
+
+.env
+.env.*
+*.key
+*.pem
+secrets/
+data/
+*.wav
+*.zip
+node_modules/
+__pycache__/
+.venv/

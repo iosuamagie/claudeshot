@@ -4,6 +4,7 @@ Unealtă de screenshot pentru Windows, în stilul Lightshot:
 
 1. apeși **PrtSc**;
 2. tragi un dreptunghi cu mouse-ul; îl poți ajusta trăgând de colțuri și margini sau îl muți trăgând din interior (deasupra vezi mărimea, de exemplu „812 × 430”);
+   - apeși **PrtSc încă o dată** (sau Ctrl+A) și se selectează tot ecranul pe care e mouse-ul;
 3. alegi un buton din bara de sub selecție:
 
 | Buton | Tastă | Ce face |

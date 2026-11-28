@@ -101,6 +101,7 @@ class TrayApp : Form
 
     readonly NotifyIcon tray = new NotifyIcon();
     bool busy;
+    Overlay current; // the open selection screen, if any
 
     public TrayApp()
     {
@@ -137,7 +138,8 @@ class TrayApp : Form
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WM_HOTKEY) TakeShot();
+        // PrtSc while selecting = select the whole screen (the hotkey never reaches the overlay itself).
+        if (m.Msg == WM_HOTKEY) { if (current != null) current.SelectScreen(); else TakeShot(); }
         base.WndProc(ref m);
     }
 
@@ -154,7 +156,10 @@ class TrayApp : Form
             Point where;
             using (var overlay = new Overlay())
             {
-                if (overlay.ShowDialog() != DialogResult.OK) return;
+                current = overlay;
+                DialogResult ok = overlay.ShowDialog();
+                current = null;
+                if (ok != DialogResult.OK) return;
                 img = overlay.Result;
                 action = overlay.Action;
                 where = overlay.ResultLocation;
@@ -190,7 +195,7 @@ class TrayApp : Form
             }
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "claudeshot"); }
-        finally { busy = false; }
+        finally { busy = false; current = null; }
     }
 }
 
@@ -342,11 +347,22 @@ class Overlay : Form
         bar.Visible = true;
     }
 
+    // Selects the whole monitor under the mouse (PrtSc again or Ctrl+A).
+    public void SelectScreen()
+    {
+        Rectangle m = Screen.FromPoint(Cursor.Position).Bounds;
+        m.Offset(-virtualScreen.X, -virtualScreen.Y);
+        dragging = false;
+        SetSel(Rectangle.Intersect(m, bounds));
+        PlaceBar();
+    }
+
     protected override void OnShown(EventArgs e) { base.OnShown(e); Activate(); }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.KeyCode == Keys.Escape) Close();
+        else if (e.Control && e.KeyCode == Keys.A) SelectScreen();
         else if (bar.Visible && e.KeyCode == Keys.Enter) Finish(Shot.Path);
         else if (bar.Visible && e.Control && e.KeyCode == Keys.C) Finish(Shot.Image);
         else if (bar.Visible && e.Control && e.KeyCode == Keys.S) Finish(Shot.SaveAs);

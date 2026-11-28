@@ -108,13 +108,13 @@ class TrayApp : Form
     {
         ShowInTaskbar = false;
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Fă un screenshot (PrtSc)", null, delegate { TakeShot(); });
-        menu.Items.Add("Deschide folderul", null, delegate
+        menu.Items.Add("Take screenshot (PrtSc)", null, delegate { TakeShot(); });
+        menu.Items.Add("Open folder", null, delegate
         {
             Directory.CreateDirectory(Program.Folder);
             Process.Start(Program.Folder);
         });
-        menu.Items.Add("Ieșire", null, delegate { tray.Visible = false; Application.Exit(); });
+        menu.Items.Add("Exit", null, delegate { tray.Visible = false; Application.Exit(); });
         using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("claudeshot.ico"))
             tray.Icon = new Icon(s, SystemInformation.SmallIconSize);
         tray.Text = "claudeshot (PrtSc)";
@@ -133,8 +133,8 @@ class TrayApp : Form
     {
         base.OnHandleCreated(e);
         if (!RegisterHotKey(Handle, 1, MOD_NOREPEAT, VK_SNAPSHOT))
-            MessageBox.Show("Tasta PrtSc e ocupată de alt program (probabil Lightshot).\n" +
-                "Închide-l și pornește din nou claudeshot. Până atunci merge din meniul de lângă ceas.", "claudeshot");
+            MessageBox.Show("The PrtSc key is taken by another program (probably Lightshot).\n" +
+                "Close it and start claudeshot again. Until then, use the menu of the tray icon.", "claudeshot");
     }
 
     protected override void WndProc(ref Message m)
@@ -175,12 +175,12 @@ class TrayApp : Form
                     case Shot.Path:
                         path = Program.Save(img);
                         Program.CopyText(path);
-                        Notify("Cale copiată, dă Ctrl+V", path);
+                        Notify("Path copied, press Ctrl+V", path);
                         break;
                     case Shot.Image:
                         path = Program.Save(img);
                         Program.CopyImage(img);
-                        Notify("Imagine copiată, dă Ctrl+V", path);
+                        Notify("Image copied, press Ctrl+V", path);
                         break;
                     case Shot.SaveAs:
                         Directory.CreateDirectory(Program.Folder);
@@ -189,7 +189,7 @@ class TrayApp : Form
                             if (dlg.ShowDialog() != DialogResult.OK) return;
                             img.Save(dlg.FileName, ImageFormat.Png);
                             Program.CopyText(dlg.FileName);
-                            Notify("Salvat, cale copiată", dlg.FileName);
+                            Notify("Saved, path copied", dlg.FileName);
                         }
                         break;
                 }
@@ -206,8 +206,8 @@ class Overlay : Form
     public const int L = 1, T = 2, R = 4, B = 8, MOVE = 16;
 
     // Toolbar, drawn by hand (style "Claude Code"): buttons 0-3 match the Shot enum, 4 = cancel.
-    static readonly string[] Tips = { "Copiază calea, pentru Claude (Enter)", "Copiază imaginea, pentru WhatsApp etc. (Ctrl+C)",
-        "Salvează ca… (Ctrl+S)", "Pin: lipește poza pe ecran (P)", "Anulează (Esc)" };
+    static readonly string[] Tips = { "Copy path, for Claude (Enter)", "Copy image, for WhatsApp etc. (Ctrl+C)",
+        "Save as… (Ctrl+S)", "Pin to screen (P)", "Cancel (Esc)" };
     static readonly Color BarBg = Color.FromArgb(38, 38, 36), BarEdge = Color.FromArgb(62, 62, 58),
         Orange = Color.FromArgb(217, 119, 87), Muted = Color.FromArgb(143, 139, 132);
     const int Buttons = 5;
@@ -246,7 +246,7 @@ class Overlay : Form
         DoubleBuffered = true;
         Cursor = Cursors.Cross;
         KeyPreview = true;
-        AccessibleName = "claudeshot: trage o zonă. Enter = copiază calea, Ctrl+C = copiază imaginea, Ctrl+S = salvează ca, P = pin, Ctrl+A sau PrtSc = tot ecranul, Esc = anulează";
+        AccessibleName = "claudeshot: drag to select an area. Enter = copy path, Ctrl+C = copy image, Ctrl+S = save as, P = pin, Ctrl+A or PrtSc = whole screen, Esc = cancel";
         scale = DeviceDpi / 96f;
     }
 
@@ -582,10 +582,10 @@ class PinWindow : Form
         DoubleBuffered = true;
         Cursor = Cursors.SizeAll;
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Copiază imaginea", null, delegate { Program.CopyImage(img); });
-        menu.Items.Add("Închide", null, delegate { Close(); });
+        menu.Items.Add("Copy image", null, delegate { Program.CopyImage(img); });
+        menu.Items.Add("Close", null, delegate { Close(); });
         ContextMenuStrip = menu;
-        new ToolTip().SetToolTip(this, "Trage ca s-o muți · dublu-click sau Esc o închide · click dreapta = meniu");
+        new ToolTip().SetToolTip(this, "Drag to move · double-click or Esc to close · right-click for menu");
     }
 
     protected override void OnPaint(PaintEventArgs e)

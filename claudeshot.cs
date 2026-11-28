@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
@@ -52,17 +53,6 @@ static class Program
     public static void CopyText(string text) { Clipboard.SetDataObject(text, true, 10, 100); }
     public static void CopyImage(Bitmap bmp) { Clipboard.SetDataObject(new Bitmap(bmp), true, 10, 100); }
 
-    public static Font IconFont(float size)
-    {
-        foreach (string name in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
-        {
-            var f = new Font(name, size);
-            if (f.Name == name) return f;
-            f.Dispose();
-        }
-        return new Font("Segoe UI Symbol", size);
-    }
-
     // Run: (Start-Process .\claudeshot.exe --selftest -Wait -PassThru).ExitCode -> 0 = OK. Overwrites the clipboard.
     static int SelfTest()
     {
@@ -73,6 +63,17 @@ static class Program
         if (Overlay.Apply(Overlay.MOVE, new Rectangle(80, 80, 10, 10), 50, 50, b) != new Rectangle(90, 90, 10, 10)) return 2;
         // dragging the left edge past the right edge flips the rectangle
         if (Overlay.Apply(Overlay.L, new Rectangle(10, 10, 20, 20), 30, 0, b) != new Rectangle(30, 10, 10, 20)) return 3;
+        // every toolbar button is hit at its own centre, at 100% and 150% scaling; the bar padding hits nothing
+        foreach (float s in new[] { 1f, 1.5f })
+        {
+            var bar = new Rectangle(new Point(200, 300), Overlay.BarSize(s));
+            for (int i = 0; i < 5; i++)
+            {
+                Rectangle r = Overlay.BarButton(bar, i, s);
+                if (!bar.Contains(r) || Overlay.BarHit(bar, new Point(r.X + r.Width / 2, r.Y + r.Height / 2), s) != i) return 10 + i;
+            }
+            if (Overlay.BarHit(bar, new Point(bar.X + 1, bar.Y + 1), s) != -1) return 15;
+        }
         var sel = new Rectangle(10, 10, 50, 50);
         if (Overlay.HitTest(sel, new Point(11, 9), 6) != (Overlay.L | Overlay.T)) return 4;
         if (Overlay.HitTest(sel, new Point(35, 35), 6) != Overlay.MOVE) return 5;
@@ -199,25 +200,27 @@ class TrayApp : Form
     }
 }
 
-class IconButton : Button
-{
-    public IconButton() { SetStyle(ControlStyles.Selectable, false); } // keeps keyboard focus on the overlay
-}
-
 // Full-screen frozen copy of all monitors. Drag to select, then resize/move it and pick an action.
 class Overlay : Form
 {
     public const int L = 1, T = 2, R = 4, B = 8, MOVE = 16;
 
+    // Toolbar, drawn by hand (style "Claude Code"): buttons 0-3 match the Shot enum, 4 = cancel.
+    static readonly string[] Tips = { "Copiază calea, pentru Claude (Enter)", "Copiază imaginea, pentru WhatsApp etc. (Ctrl+C)",
+        "Salvează ca… (Ctrl+S)", "Pin: lipește poza pe ecran (P)", "Anulează (Esc)" };
+    static readonly Color BarBg = Color.FromArgb(38, 38, 36), BarEdge = Color.FromArgb(62, 62, 58),
+        Orange = Color.FromArgb(217, 119, 87), Muted = Color.FromArgb(143, 139, 132);
+    const int Buttons = 5;
+
     readonly Bitmap screen, dim;
     readonly Rectangle bounds, virtualScreen;
-    readonly Panel bar = new Panel();
     readonly ToolTip tips = new ToolTip();
     readonly Font labelFont = new Font("Segoe UI", 9f);
-    Rectangle sel, orig;
+    readonly float scale;
+    Rectangle sel, orig, bar;
     Point down;
-    int hit;
-    bool dragging;
+    int hit, hover = -1;
+    bool dragging, barVisible;
 
     public Bitmap Result;
     public Shot Action;
@@ -231,7 +234,7 @@ class Overlay : Form
         using (var g = Graphics.FromImage(screen)) g.CopyFromScreen(virtualScreen.Location, Point.Empty, bounds.Size);
         dim = new Bitmap(screen);
         using (var g = Graphics.FromImage(dim))
-        using (var br = new SolidBrush(Color.FromArgb(120, 0, 0, 0)))
+        using (var br = new SolidBrush(Color.FromArgb(72, 0, 0, 0))) // light dim, macOS style
             g.FillRectangle(br, bounds);
 
         AutoScaleMode = AutoScaleMode.None;
@@ -243,36 +246,130 @@ class Overlay : Form
         DoubleBuffered = true;
         Cursor = Cursors.Cross;
         KeyPreview = true;
-
-        int u = 40 * DeviceDpi / 96;
-        Font icons = Program.IconFont(14f);
-        bar.BackColor = Color.FromArgb(32, 32, 32);
-        bar.Visible = false;
-        AddButton(icons, u, "\uE71B", "Copiază calea, pentru Claude (Enter)", Shot.Path);
-        AddButton(icons, u, "\uE8B9", "Copiază imaginea, pentru WhatsApp etc. (Ctrl+C)", Shot.Image);
-        AddButton(icons, u, "\uE792", "Salvează ca… (Ctrl+S)", Shot.SaveAs);
-        AddButton(icons, u, "\uE718", "Pin: lipește poza pe ecran", Shot.Pin);
-        var cancel = MakeButton(icons, u, "\uE711", "Anulează (Esc)");
-        cancel.Click += delegate { Close(); };
-        bar.Size = new Size(bar.Controls.Count * u, u);
-        Controls.Add(bar);
+        AccessibleName = "claudeshot: trage o zonă. Enter = copiază calea, Ctrl+C = copiază imaginea, Ctrl+S = salvează ca, P = pin, Ctrl+A sau PrtSc = tot ecranul, Esc = anulează";
+        scale = DeviceDpi / 96f;
     }
 
-    IconButton MakeButton(Font font, int u, string glyph, string tip)
+    // Toolbar geometry at 96 DPI, multiplied by s: padding 5x4, buttons 32, gap 2, separator 7 before cancel.
+    public static Size BarSize(float s)
     {
-        var b = new IconButton { Text = glyph, Font = font, Size = new Size(u, u), Location = new Point(bar.Controls.Count * u, 0),
-            FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Cursor = Cursors.Hand };
-        b.FlatAppearance.BorderSize = 0;
-        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(0, 120, 215);
-        b.AccessibleName = tip;
-        tips.SetToolTip(b, tip);
-        bar.Controls.Add(b);
-        return b;
+        return new Size((int)((2 * 5 + Buttons * 32 + (Buttons - 1) * 2 + 7) * s), (int)((32 + 2 * 4) * s));
     }
 
-    void AddButton(Font font, int u, string glyph, string tip, Shot action)
+    public static Rectangle BarButton(Rectangle bar, int i, float s)
     {
-        MakeButton(font, u, glyph, tip).Click += delegate { Finish(action); };
+        float x = 5 + i * (32 + 2) + (i == Buttons - 1 ? 7 : 0);
+        return new Rectangle(bar.X + (int)(x * s), bar.Y + (int)(4 * s), (int)(32 * s), (int)(32 * s));
+    }
+
+    public static int BarHit(Rectangle bar, Point p, float s)
+    {
+        for (int i = 0; i < Buttons; i++) if (BarButton(bar, i, s).Contains(p)) return i;
+        return -1;
+    }
+
+    void Press(int i)
+    {
+        if (i == Buttons - 1) Close();
+        else Finish((Shot)i);
+    }
+
+    void SetHover(int i)
+    {
+        if (i == hover) return;
+        if (hover >= 0) Invalidate(BarButton(bar, hover, scale));
+        hover = i;
+        if (i < 0) { tips.Hide(this); return; }
+        Rectangle r = BarButton(bar, i, scale);
+        Invalidate(r);
+        tips.Show(Tips[i], this, r.Left, bar.Bottom + 4, 3000);
+    }
+
+    void HideBar()
+    {
+        if (!barVisible) return;
+        barVisible = false;
+        SetHover(-1);
+        Invalidate(Rectangle.Inflate(bar, 2, 2));
+    }
+
+    static GraphicsPath RoundRect(RectangleF r, float radius)
+    {
+        var p = new GraphicsPath();
+        float d = radius * 2;
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    // Line icons on a 24x24 grid, stroke 2, drawn 18px wide (same drawings as the design page, variant 7).
+    static void DrawIcon(Graphics g, int i, Rectangle r, Color c)
+    {
+        GraphicsState state = g.Save();
+        float k = r.Width * 18f / 32f / 24f;
+        g.TranslateTransform(r.X + (r.Width - 24 * k) / 2, r.Y + (r.Height - 24 * k) / 2);
+        g.ScaleTransform(k, k);
+        using (var pen = new Pen(c, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        {
+            switch (i)
+            {
+                case 0: // link: two chain links at 45 degrees
+                    g.TranslateTransform(12, 12);
+                    g.RotateTransform(-45);
+                    using (var a = RoundRect(new RectangleF(-9.5f, -3, 11, 6), 3)) g.DrawPath(pen, a);
+                    using (var b = RoundRect(new RectangleF(-1.5f, -3, 11, 6), 3)) g.DrawPath(pen, b);
+                    break;
+                case 1: // picture: frame, sun, mountain
+                    using (var f = RoundRect(new RectangleF(3, 4.5f, 18, 15), 2.5f)) g.DrawPath(pen, f);
+                    g.DrawEllipse(pen, 7, 8, 3, 3);
+                    g.DrawLines(pen, new[] { new PointF(21, 15.5f), new PointF(16.5f, 11), new PointF(7, 19.5f) });
+                    break;
+                case 2: // floppy disk
+                    g.DrawPolygon(pen, new[] { new PointF(3.5f, 3.5f), new PointF(15.5f, 3.5f), new PointF(20, 8), new PointF(20, 20.5f), new PointF(3.5f, 20.5f) });
+                    g.DrawLines(pen, new[] { new PointF(8, 3.5f), new PointF(8, 8), new PointF(15, 8), new PointF(15, 3.5f) });
+                    g.DrawLines(pen, new[] { new PointF(7.5f, 20.5f), new PointF(7.5f, 14.5f), new PointF(16.5f, 14.5f), new PointF(16.5f, 20.5f) });
+                    break;
+                case 3: // push pin
+                    g.DrawLine(pen, 9, 3.5f, 15, 3.5f);
+                    g.DrawLines(pen, new[] { new PointF(10, 3.5f), new PointF(10, 9), new PointF(7, 12), new PointF(7, 13.5f),
+                        new PointF(17, 13.5f), new PointF(17, 12), new PointF(14, 9), new PointF(14, 3.5f) });
+                    g.DrawLine(pen, 12, 13.5f, 12, 20.5f);
+                    break;
+                default: // X
+                    g.DrawLine(pen, 6.5f, 6.5f, 17.5f, 17.5f);
+                    g.DrawLine(pen, 17.5f, 6.5f, 6.5f, 17.5f);
+                    break;
+            }
+        }
+        g.Restore(state);
+    }
+
+    void DrawBar(Graphics g)
+    {
+        float s = scale;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var path = RoundRect(new RectangleF(bar.X + .5f, bar.Y + .5f, bar.Width - 1, bar.Height - 1), 10 * s))
+        using (var bg = new SolidBrush(BarBg))
+        using (var edge = new Pen(BarEdge))
+        {
+            g.FillPath(bg, path);
+            g.DrawPath(edge, path);
+        }
+        Rectangle last = BarButton(bar, Buttons - 2, s), cancel = BarButton(bar, Buttons - 1, s);
+        int sx = (last.Right + cancel.Left) / 2;
+        using (var sep = new Pen(BarEdge)) g.DrawLine(sep, sx, cancel.Top + 7 * s, sx, cancel.Bottom - 7 * s);
+        for (int i = 0; i < Buttons; i++)
+        {
+            Rectangle r = BarButton(bar, i, s);
+            if (i == hover)
+                using (var hp = RoundRect(r, 7 * s))
+                using (var hb = new SolidBrush(Orange)) g.FillPath(hb, hp);
+            DrawIcon(g, i, r, i == hover ? BarBg : i == Buttons - 1 ? Muted : Orange);
+        }
+        g.SmoothingMode = SmoothingMode.None;
     }
 
     void Finish(Shot action)
@@ -331,20 +428,23 @@ class Overlay : Form
     {
         // Repaint only around the old and new selection; a full-screen repaint per mouse move lags on 4K.
         Rectangle dirty = sel.IsEmpty ? r : r.IsEmpty ? sel : Rectangle.Union(sel, r);
-        dirty.Inflate(40 * DeviceDpi / 96, 40 * DeviceDpi / 96);
+        dirty.Inflate((int)(140 * scale), (int)(50 * scale)); // room for the size label beside the corner
         sel = r;
         Invalidate(dirty);
     }
 
     void PlaceBar()
     {
-        int gap = 6;
-        int x = Math.Max(0, sel.Right - bar.Width);
+        HideBar();
+        Size size = BarSize(scale);
+        int gap = (int)(6 * scale);
+        int x = Math.Max(0, sel.Right - size.Width);
         int y = sel.Bottom + gap;
-        if (y + bar.Height > ClientSize.Height) y = sel.Top - bar.Height - gap;
-        if (y < 0) y = sel.Bottom - bar.Height - gap; // no room outside: put it inside the selection
-        bar.Location = new Point(x, y);
-        bar.Visible = true;
+        if (y + size.Height > ClientSize.Height) y = sel.Top - size.Height - gap;
+        if (y < 0) y = sel.Bottom - size.Height - gap; // no room outside: put it inside the selection
+        bar = new Rectangle(new Point(x, y), size);
+        barVisible = true;
+        Invalidate(Rectangle.Inflate(bar, 2, 2));
     }
 
     // Selects the whole monitor under the mouse (PrtSc again or Ctrl+A).
@@ -363,26 +463,39 @@ class Overlay : Form
     {
         if (e.KeyCode == Keys.Escape) Close();
         else if (e.Control && e.KeyCode == Keys.A) SelectScreen();
-        else if (bar.Visible && e.KeyCode == Keys.Enter) Finish(Shot.Path);
-        else if (bar.Visible && e.Control && e.KeyCode == Keys.C) Finish(Shot.Image);
-        else if (bar.Visible && e.Control && e.KeyCode == Keys.S) Finish(Shot.SaveAs);
+        else if (barVisible && e.KeyCode == Keys.Enter) Finish(Shot.Path);
+        else if (barVisible && e.Control && e.KeyCode == Keys.C) Finish(Shot.Image);
+        else if (barVisible && e.Control && e.KeyCode == Keys.S) Finish(Shot.SaveAs);
+        else if (barVisible && !e.Control && e.KeyCode == Keys.P) Finish(Shot.Pin);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         if (e.Button == MouseButtons.Right) { Close(); return; }
         if (e.Button != MouseButtons.Left) return;
+        if (barVisible && bar.Contains(e.Location))
+        {
+            int b = BarHit(bar, e.Location, scale);
+            if (b >= 0) Press(b);
+            return; // a click on the bar never starts a new selection
+        }
         hit = HitTest(sel, e.Location, Grip);
         if (hit == 0) { hit = R | B; orig = new Rectangle(e.Location, Size.Empty); } // new selection
         else orig = sel;
         down = e.Location;
         dragging = true;
-        bar.Visible = false;
+        HideBar();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (!dragging) { Cursor = CursorFor(HitTest(sel, e.Location, Grip)); return; }
+        if (!dragging)
+        {
+            bool onBar = barVisible && bar.Contains(e.Location);
+            SetHover(onBar ? BarHit(bar, e.Location, scale) : -1);
+            Cursor = onBar ? (hover >= 0 ? Cursors.Hand : Cursors.Default) : CursorFor(HitTest(sel, e.Location, Grip));
+            return;
+        }
         SetSel(Apply(hit, orig, e.X - down.X, e.Y - down.Y, bounds));
     }
 
@@ -405,30 +518,40 @@ class Overlay : Form
 
         Rectangle lit = Rectangle.Intersect(sel, clip);
         if (!lit.IsEmpty) g.DrawImage(screen, lit, lit, GraphicsUnit.Pixel);
-        Color blue = Color.FromArgb(0, 150, 255);
-        using (var p = new Pen(blue)) g.DrawRectangle(p, sel.X, sel.Y, sel.Width - 1, sel.Height - 1);
+        // Selection style "macOS": dashed white line over a faint dark one, so it shows on white windows too.
+        using (var under = new Pen(Color.FromArgb(90, 0, 0, 0)))
+        using (var dash = new Pen(Color.White) { DashPattern = new[] { 4f, 3f } })
+        {
+            g.DrawRectangle(under, sel.X, sel.Y, sel.Width - 1, sel.Height - 1);
+            g.DrawRectangle(dash, sel.X, sel.Y, sel.Width - 1, sel.Height - 1);
+        }
 
-        // 8 resize handles
-        int hs = Grip;
+        // 8 round resize handles with a soft shadow
+        float hs = 9 * scale;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var shadow = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
         using (var fill = new SolidBrush(Color.White))
-        using (var edge = new Pen(blue))
             foreach (int hx in new[] { sel.Left, sel.Left + sel.Width / 2, sel.Right - 1 })
                 foreach (int hy in new[] { sel.Top, sel.Top + sel.Height / 2, sel.Bottom - 1 })
                 {
                     if (hx == sel.Left + sel.Width / 2 && hy == sel.Top + sel.Height / 2) continue;
-                    var r = new Rectangle(hx - hs / 2, hy - hs / 2, hs, hs);
-                    g.FillRectangle(fill, r);
-                    g.DrawRectangle(edge, r);
+                    g.FillEllipse(shadow, hx - hs / 2, hy - hs / 2 + scale, hs, hs);
+                    g.FillEllipse(fill, hx - hs / 2, hy - hs / 2, hs, hs);
                 }
+        g.SmoothingMode = SmoothingMode.None;
 
-        // size label, above the selection (or inside when it touches the top)
+        // size label next to the bottom-right corner (where the cursor is), flipped inside near the screen edge
         string size = sel.Width + " \u00D7 " + sel.Height;
         SizeF ts = g.MeasureString(size, labelFont);
-        int ly = sel.Top - (int)ts.Height - 4;
-        if (ly < 0) ly = sel.Top + 4;
-        var box = new RectangleF(sel.Left, ly, ts.Width + 6, ts.Height);
-        using (var bg = new SolidBrush(Color.FromArgb(200, 20, 20, 20))) g.FillRectangle(bg, box);
-        g.DrawString(size, labelFont, Brushes.White, box.X + 3, box.Y);
+        float lx = sel.Right + 14 * scale, ly = sel.Bottom + 8 * scale;
+        if (lx + ts.Width > ClientSize.Width) lx = sel.Right - ts.Width - 14 * scale;
+        if (ly + ts.Height > ClientSize.Height) ly = sel.Bottom - ts.Height - 8 * scale;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using (var shadowText = new SolidBrush(Color.FromArgb(200, 0, 0, 0)))
+            g.DrawString(size, labelFont, shadowText, lx + 1, ly + 1);
+        g.DrawString(size, labelFont, Brushes.White, lx, ly);
+
+        if (barVisible) DrawBar(g);
     }
 
     protected override void Dispose(bool disposing)

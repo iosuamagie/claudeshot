@@ -250,16 +250,18 @@ class Overlay : Form
         scale = DeviceDpi / 96f;
     }
 
-    // Toolbar geometry at 96 DPI, multiplied by s: padding 5x4, buttons 32, gap 2, separator 7 before cancel.
+    // Toolbar geometry at 96 DPI, multiplied by s: padding 6x5, buttons 42, gap 3, separator 9 before cancel.
+    const int BtnSize = 42, PadX = 6, PadY = 5, Gap = 3, SepW = 9;
+
     public static Size BarSize(float s)
     {
-        return new Size((int)((2 * 5 + Buttons * 32 + (Buttons - 1) * 2 + 7) * s), (int)((32 + 2 * 4) * s));
+        return new Size((int)((2 * PadX + Buttons * BtnSize + (Buttons - 1) * Gap + SepW) * s), (int)((BtnSize + 2 * PadY) * s));
     }
 
     public static Rectangle BarButton(Rectangle bar, int i, float s)
     {
-        float x = 5 + i * (32 + 2) + (i == Buttons - 1 ? 7 : 0);
-        return new Rectangle(bar.X + (int)(x * s), bar.Y + (int)(4 * s), (int)(32 * s), (int)(32 * s));
+        float x = PadX + i * (BtnSize + Gap) + (i == Buttons - 1 ? SepW : 0);
+        return new Rectangle(bar.X + (int)(x * s), bar.Y + (int)(PadY * s), (int)(BtnSize * s), (int)(BtnSize * s));
     }
 
     public static int BarHit(Rectangle bar, Point p, float s)
@@ -305,11 +307,11 @@ class Overlay : Form
         return p;
     }
 
-    // Line icons on a 24x24 grid, stroke 2, drawn 18px wide (same drawings as the design page, variant 7).
+    // Line icons on a 24x24 grid, stroke 2, drawn at 56% of the button (same drawings as the design page, variant 7).
     static void DrawIcon(Graphics g, int i, Rectangle r, Color c)
     {
         GraphicsState state = g.Save();
-        float k = r.Width * 18f / 32f / 24f;
+        float k = r.Width * 0.56f / 24f;
         g.TranslateTransform(r.X + (r.Width - 24 * k) / 2, r.Y + (r.Height - 24 * k) / 2);
         g.ScaleTransform(k, k);
         using (var pen = new Pen(c, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
@@ -351,7 +353,7 @@ class Overlay : Form
     {
         float s = scale;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var path = RoundRect(new RectangleF(bar.X + .5f, bar.Y + .5f, bar.Width - 1, bar.Height - 1), 10 * s))
+        using (var path = RoundRect(new RectangleF(bar.X + .5f, bar.Y + .5f, bar.Width - 1, bar.Height - 1), 12 * s))
         using (var bg = new SolidBrush(BarBg))
         using (var edge = new Pen(BarEdge))
         {
@@ -360,12 +362,12 @@ class Overlay : Form
         }
         Rectangle last = BarButton(bar, Buttons - 2, s), cancel = BarButton(bar, Buttons - 1, s);
         int sx = (last.Right + cancel.Left) / 2;
-        using (var sep = new Pen(BarEdge)) g.DrawLine(sep, sx, cancel.Top + 7 * s, sx, cancel.Bottom - 7 * s);
+        using (var sep = new Pen(BarEdge)) g.DrawLine(sep, sx, cancel.Top + 9 * s, sx, cancel.Bottom - 9 * s);
         for (int i = 0; i < Buttons; i++)
         {
             Rectangle r = BarButton(bar, i, s);
             if (i == hover)
-                using (var hp = RoundRect(r, 7 * s))
+                using (var hp = RoundRect(r, 9 * s))
                 using (var hb = new SolidBrush(Orange)) g.FillPath(hb, hp);
             DrawIcon(g, i, r, i == hover ? BarBg : i == Buttons - 1 ? Muted : Orange);
         }
